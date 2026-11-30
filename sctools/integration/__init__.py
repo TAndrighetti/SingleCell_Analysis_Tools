@@ -38,6 +38,7 @@ from .methods import (
     SCIB_CORRECTED_LAYER_BY_METHOD,
     SCIB_EMBED_BY_METHOD,
     SUPPORTED_METHODS,
+    FilterSupportedKwargs,
     RunHarmonyIntegration,
     RunScanoramaIntegration,
     RunScviIntegration,
@@ -57,6 +58,7 @@ __all__ = [
     "SCIB_EMBED_BY_METHOD",
     "SUPPORTED_METHODS",
     # Methods
+    "FilterSupportedKwargs",
     "RunHarmonyIntegration",
     "RunScanoramaIntegration",
     "RunScviIntegration",

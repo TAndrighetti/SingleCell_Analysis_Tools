@@ -13,6 +13,7 @@ Main functions
 --------------
 :func:`LoadSample`   -- load a single sample
 :func:`LoadSamples`  -- load multiple samples and concatenate
+:func:`ExportXlsxByColumn` -- write a table to Excel, one sheet per value of a column
 
 Quick example
 -------------
@@ -298,6 +299,61 @@ def CatAdata(
         len(adatas_list), combined.n_obs, combined.n_vars,
     )
     return combined
+
+
+# ── Table export ──────────────────────────────────────────────────────────────
+
+def ExportXlsxByColumn(
+    df: pd.DataFrame,
+    path: str | Path,
+    *,
+    sheet_col: str = "celltype",
+) -> Path:
+    """
+    Write a table to one Excel file, with one sheet per value of `sheet_col`.
+
+    Sheets follow the order in which the values first appear in `df`.
+    Sort `df` before the call to choose another order. Each sheet keeps
+    all columns, `sheet_col` included. The index is not written: use
+    `df.reset_index()` first if it holds information. Needs `openpyxl`.
+
+    Parameters
+    ----------
+    df : table to export.
+    path : output `.xlsx` path. The parent folder is created if needed.
+    sheet_col : column whose values define the sheets (e.g. "celltype",
+        "sample", "condition").
+
+    Returns
+    -------
+    Path of the written file.
+    """
+    if sheet_col not in df.columns:
+        raise ValueError(f"Column '{sheet_col}' not found. Available: {list(df.columns)}.")
+
+    # groupby would silently drop rows with a missing sheet value
+    if df[sheet_col].isna().any():
+        raise ValueError(f"Column '{sheet_col}' has missing values: these rows would have no sheet.")
+
+    sheet_names = df[sheet_col].astype(str)
+
+    # Excel rules: at most 31 characters, none of []:*?/\
+    invalid = sorted(
+        name for name in sheet_names.unique()
+        if len(name) > 31 or any(char in name for char in "[]:*?/\\")
+    )
+    if invalid:
+        raise ValueError(f"Invalid Excel sheet names (max 31 characters, no []:*?/\\): {invalid}.")
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    with pd.ExcelWriter(path) as writer:
+        for name, sheet_df in df.groupby(sheet_names, sort=False):
+            sheet_df.to_excel(writer, sheet_name=name, index=False)
+
+    logger.info("ExportXlsxByColumn: %d sheets -> %s", sheet_names.nunique(), path)
+    return path
 
 
 # ── I/O helpers ───────────────────────────────────────────────────────────────

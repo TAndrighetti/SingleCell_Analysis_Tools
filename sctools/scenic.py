@@ -2483,7 +2483,14 @@ def PlotScenicAucellByConditionHeatmap(
                 })
 
     activity_long = pd.DataFrame(records)
-    column_order = [f"{ct} {cond}" for ct in celltypes for cond in conditions]
+    # only celltype x condition groups that have cells, so the full table
+    # selection below does not fail when a stage lacks one condition
+    column_order = [
+        f"{ct} {cond}"
+        for ct in celltypes
+        for cond in conditions
+        if (ct, cond) in mean_by_group.index
+    ]
 
     _fig, _ax, mean_auc_table, _display_table, _flag_table, _annot_table = _PlotByConditionHeatmap(
         activity_long,

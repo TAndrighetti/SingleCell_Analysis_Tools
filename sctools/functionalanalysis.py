@@ -109,6 +109,7 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "PrepareULMInput",
     "RunULM",
+    "ULMPlot",
     "RunGSEAByCelltype",
     "MeltActsPadjToLong",
     "BuildSignificantFeatureTable",
@@ -495,6 +496,121 @@ def RunULM(
     return hm_acts, hm_padj
 
 
+def ULMPlot(
+    pdata_by_celltype, dataset, contrast_name, save_plot_dir, enrich_name,
+    plot_bar: bool = True, n_cols=4, barplot_panel_size=(4, 4), heatmap_figsize=(10, 8),
+    category_map: dict | None = None
+):
+    """
+    Run ULM for every celltype, plot a grid of barplots and one significance heatmap.
+
+    For each celltype, `RunULM` is run on `pdata_by_celltype[celltype]["data"]`,
+    and its activities and padj are stored back in the dict as
+    `{enrich_name}_acts` and `{enrich_name}_padj`. The results are then melted
+    with `MeltActsPadjToLong` and drawn with `PlotSignificanceHeatmap`
+    (only features with padj < 0.05 in at least one celltype).
+
+    Parameters
+    ----------
+    pdata_by_celltype : dict --> {celltype: {"data": ULM input, ...}}, e.g. from PseudoDESeq2.
+    dataset : network passed to `dc.mt.ulm` (hallmark, progeny, collectri, ...).
+    contrast_name : str --> Contrast row, "<compare>.vs.<reference>" (e.g. "KO.vs.WT").
+    save_plot_dir : str | Path --> Folder for the barplot grid and the heatmap PNGs.
+    enrich_name : str --> Name of the feature set (e.g. "hallmark"); used for keys,
+        the feature column of the long table and file names.
+    plot_bar : bool --> Draw and save the grid of barplots (one panel per celltype).
+    n_cols : int --> Columns of the barplot grid.
+    barplot_panel_size : tuple --> Width and height of each barplot panel.
+    heatmap_figsize : tuple --> Heatmap figure size.
+    category_map : dict | None --> Optional feature categories for the heatmap
+        (e.g. from `LoadHallmarkCategories`).
+
+    Returns
+    -------
+    ulm_long : DataFrame --> Long table (celltype, feature, score, padj).
+    heatmap_df : DataFrame --> Score matrix drawn in the heatmap.
+    """
+    from sctools.plots import PlotSignificanceHeatmap
+
+    compare_condition, normal_condition = contrast_name.split('.vs.')
+
+    name_acts = f'{enrich_name}_acts'
+    name_padj = f'{enrich_name}_padj'
+
+    celltypes = list(pdata_by_celltype.keys())
+    n_celltypes = len(celltypes)
+
+    if plot_bar:
+        n_rows = -(-n_celltypes // n_cols)  # ceiling division
+        fig, _ = plt.subplots(
+            n_rows, n_cols,
+            figsize=(barplot_panel_size[0] * n_cols, barplot_panel_size[1] * n_rows),
+        )
+        axes = fig.axes
+    else:
+        axes = [None] * n_celltypes
+
+    for ax, celltype in zip(axes, celltypes):
+        logger.info("ULM: %s", celltype)
+        hm_acts, hm_padj = RunULM(
+            pdata_by_celltype[celltype]['data'],
+            dataset,
+            contrast_name=contrast_name,
+            ax=ax,
+            plot=False,
+            title=celltype,
+        )
+        pdata_by_celltype[celltype][name_acts] = hm_acts
+        pdata_by_celltype[celltype][name_padj] = hm_padj
+
+    if plot_bar:
+        # Hide the empty panels of the last grid row.
+        for ax in axes[n_celltypes:]:
+            ax.axis('off')
+
+        fig.tight_layout()
+        Path(save_plot_dir).mkdir(parents=True, exist_ok=True)
+        fig.savefig(f"{save_plot_dir}/ULM_barplots_{enrich_name}_grid.png", dpi=300, bbox_inches='tight')
+        plt.show()
+
+    ulm_long = MeltActsPadjToLong(pdata_by_celltype, name_acts, name_padj, contrast_name, feature_col=enrich_name)
+
+    heatmap_df, padj_df, annot_df = PlotSignificanceHeatmap(
+        ulm_long,
+        x='celltype',
+        y=enrich_name,
+        value_col='score',
+        pvalue_col='padj',
+        padj_threshold=0.05,
+        restrict_to_significant=True,
+        title=f"{enrich_name.capitalize()} activities ({compare_condition} vs {normal_condition})\n(* = padj < 0.05)",
+        figsize=heatmap_figsize,
+        cmap="RdBu_r",
+        center=0,
+        cbar_label=f"{enrich_name.capitalize()} score",
+        category_map=category_map,
+        save=f"{save_plot_dir}/heatmap_{enrich_name}.png",
+    )
+
+    return ulm_long, heatmap_df
+
+
+# Example:
+# import decoupler as dc
+# from sctools.functionalanalysis import LoadHallmarkCategories, ULMPlot
+#
+# hallmark = dc.op.hallmark(organism="mouse")
+# ulm_long, heatmap_df = ULMPlot(
+#     pdata_by_celltype,                 # {celltype: {"data": PseudoDESeq2 stat row, ...}}
+#     hallmark,
+#     contrast_name="KO.vs.WT",
+#     save_plot_dir="figures/ULM",
+#     enrich_name="hallmark",
+#     category_map=LoadHallmarkCategories(),
+# )
+# ulm_long.to_csv("figures/ULM/ulm_hallmark_long.tsv", sep="\t", index=False)
+
+
 def RunGSEAByCelltype(
     de_long: pd.DataFrame,
     net: pd.DataFrame,
@@ -517,8 +633,8 @@ def RunGSEAByCelltype(
     statistic from `sctools.mast.RunMAST`). Genes with NaN in `value_col`
     are dropped.
 
-    `padj` is the Benjamini-Hochberg (BH) adjusted p-value, computed by
-    decoupler across the pathways of one celltype (not across celltypes).
+    `padj` is the Benjamini-Hochberg (BH) adjusted p-value, computed across
+    the pathways of one celltype (not across celltypes).
     The `padj_method` column says "BH". It is not the Broad FDR q-value of
     gseapy prerank (NES null pooled across pathways).
 
@@ -538,6 +654,23 @@ def RunGSEAByCelltype(
     larger one on the same input, and check that the significance calls
     are stable.
 
+    Failed pathways: decoupler computes NES and p only from the permutations
+    with the same sign as the observed ES. When no permutation has this
+    sign, decoupler returns NES = p = inf, and its internal BH step fails.
+    This happens when the ranking is very asymmetric (for example most
+    genes with a negative statistic). For these pathways the observed ES is
+    kept, NES, pvalue and padj are NaN, and `status` explains why. NaN means
+    "not computable", not "no enrichment" and not "significant".
+    BH is still computed over all pathways of the celltype: failed pathways
+    enter the correction as p = 1, so the number of tests m does not shrink
+    (conservative choice).
+
+    Implementation: the ES, NES and raw p come from the same decoupler code
+    as `dc.mt.gsea` (same gene filter, pruning, permutations and seed), but
+    taken before its internal BH step. This uses the private functions
+    `decoupler.mt._gsea._ridx` and `_stsgsea` (decoupler 2.0.x). For
+    pathways with status "OK", results are identical to `dc.mt.gsea`.
+
     The output is long-format, ready for
     `sctools.plots.PlotSignificanceHeatmap(gsea_long, x=celltype_col,
     y="pathway", value_col="NES", pvalue_col="padj", ...)`.
@@ -554,16 +687,20 @@ def RunGSEAByCelltype(
         "Choosing `times`" above.
     seed : random seed for the permutations.
     tmin : minimum number of genes of a pathway present in the ranking.
-    verbose : passed to `dc.mt.gsea`.
+    verbose : passed to the decoupler helpers.
 
     Returns
     -------
-    DataFrame with columns: celltype_col, pathway, NES, padj, padj_method,
-    direction. `padj_method` is always "BH". `direction` is
-    compare_condition when NES > 0, normal_condition when NES < 0, NaN
-    otherwise.
+    DataFrame with columns: celltype_col, pathway, ES (observed, not
+    normalized), NES, pvalue (permutation p), padj, padj_method, status,
+    direction. `padj_method` is always "BH". `status` is "OK" or
+    "no permutation with the ES sign" (see "Failed pathways").
+    `direction` is compare_condition when NES > 0, normal_condition when
+    NES < 0, NaN otherwise (including failed pathways).
     """
     import decoupler as dc
+    from decoupler.mt._gsea import _ridx, _stsgsea
+    from scipy.stats import false_discovery_control
 
     compare_condition, normal_condition = contrast_name.split(".vs.")
 
@@ -583,19 +720,46 @@ def RunGSEAByCelltype(
             value_col=value_col,
             contrast_name=contrast_name,
         )
-        score, padj = dc.mt.gsea(
-            data=data, net=net, tmin=tmin, times=times, seed=seed, verbose=verbose
+        # Same steps as dc.mt.gsea, stopped before its internal BH
+        mat, _, genes = dc.pp.extract(data, verbose=verbose)
+        pruned = dc.pp.prune(features=genes, net=net, tmin=tmin, verbose=verbose)
+        pathways, cnct, starts, offsets = dc.pp.idxmat(
+            features=genes, net=pruned, verbose=verbose
         )
+        ridx = _ridx(times=int(times), nvar=genes.size, seed=int(seed))
+        es, nes, pvalue = _stsgsea(
+            row=np.asarray(mat[0], dtype=float),
+            cnct=cnct, starts=starts, offsets=offsets, ridx=ridx,
+        )
+
+        # decoupler returns inf when no permutation has the sign of the observed ES
+        failed = ~np.isfinite(pvalue)
+        # BH over all pathways; failed ones count as p = 1 so m does not shrink
+        padj = false_discovery_control(np.where(failed, 1.0, pvalue), method="bh")
+
         gsea_df = pd.DataFrame({
             celltype_col: celltype,
-            "pathway": score.columns,
-            "NES": score.iloc[0].to_numpy(),
-            "padj": padj.iloc[0].to_numpy(),
+            "pathway": pathways,
+            "ES": es,
+            "NES": np.where(failed, np.nan, nes),
+            "pvalue": np.where(failed, np.nan, pvalue),
+            "padj": np.where(failed, np.nan, padj),
             "padj_method": "BH",
+            "status": np.where(failed, "no permutation with the ES sign", "OK"),
         })
-        results.append(gsea_df.sort_values("NES", ascending=False))
+        results.append(gsea_df.sort_values("NES", ascending=False, na_position="last"))
 
     gsea_long = pd.concat(results, ignore_index=True)
+
+    failed_rows = gsea_long.loc[gsea_long["status"] != "OK", [celltype_col, "pathway"]]
+    if len(failed_rows):
+        logger.warning(
+            "GSEA: %d pathway(s) have no permutation with the sign of the "
+            "observed ES, so NES, pvalue and padj are NaN (status column): %s. "
+            "Check if the ranking of these celltypes is asymmetric.",
+            len(failed_rows),
+            ", ".join(f"{c}/{p}" for c, p in failed_rows.itertuples(index=False)),
+        )
 
     # decoupler's permutation p-value has no +1 correction, so p (and padj)
     # is exactly 0 when no permutation reaches the observed ES, i.e. p is
@@ -671,6 +835,8 @@ def GetGseaLeadingEdges(
     Returns
     -------
     DataFrame with one row per celltype, pathway and leading-edge gene.
+    "NES" and "pathway_padj" come from the GSEA (same value for all genes of
+    one pathway and celltype), not from the gene-level table.
     """
     import decoupler as dc
 
@@ -680,12 +846,12 @@ def GetGseaLeadingEdges(
         raise ValueError(
             f"extra_cols not found in degs: {missing}. Available: {list(degs.columns)}."
         )
-    base_cols = [celltype_col, "pathway", "NES", "padj", gene_col, value_col]
+    base_cols = [celltype_col, "pathway", "NES", "pathway_padj", gene_col, value_col]
     clash = [c for c in extra_cols if c in base_cols]
     if clash:
         raise ValueError(
             f"extra_cols {clash} clash with output columns {base_cols}. "
-            "Rename them in degs first (e.g. padj -> gene_padj)."
+            "Rename them in degs first (e.g. NES -> gene_NES)."
         )
 
     columns = [*base_cols, *extra_cols]
@@ -730,7 +896,7 @@ def GetGseaLeadingEdges(
                     celltype_col: celltype,
                     "pathway": result["pathway"],
                     "NES": result["NES"],
-                    "padj": result["padj"],
+                    "pathway_padj": result["padj"],
                     gene_col: gene,
                     value_col: df.at[gene, value_col],
                     **{c: df.at[gene, c] for c in extra_cols},
@@ -746,6 +912,7 @@ def PlotLeadingEdgeByCelltype(
     celltype_col="celltype",
     gene_col="gene_id",
     value_col="stat",
+    padj_col="pathway_padj",
     padj_threshold=0.05,
     celltype_order=None,
     gene_order=None,
@@ -765,6 +932,9 @@ def PlotLeadingEdgeByCelltype(
     celltype_col : str --> Cell-type column.
     gene_col : str --> Gene identifier column.
     value_col : str --> Statistic used for colors.
+    padj_col : str --> Pathway (GSEA) adjusted p-value column, used to select
+        the pathway-celltype pairs. Use "padj" for tables saved before this
+        column was renamed.
     padj_threshold : float --> Select significant pathway-celltype pairs.
     celltype_order : list | None --> Optional cell-type order.
     gene_order : list | None --> Optional order/subset of displayed genes.
@@ -795,9 +965,14 @@ def PlotLeadingEdgeByCelltype(
     if not pathways:
         raise ValueError("Provide at least one pathway.")
 
+    if padj_col not in leading_edges.columns:
+        raise ValueError(
+            f"padj_col='{padj_col}' not found. Available: {list(leading_edges.columns)}."
+        )
+
     df = leading_edges.loc[
         leading_edges["pathway"].isin(pathways)
-        & leading_edges["padj"].lt(padj_threshold)
+        & leading_edges[padj_col].lt(padj_threshold)
     ].copy()
 
     # Plot only pathways with significant leading edges; report the others.

@@ -178,7 +178,9 @@ __all__ = [
     "ExportWgcnaToCytoscape",
     "EvaluateWgcnaCytoscapeFilters",
     "PrepareWgcnaPreservationInputs",
-    "RunWgcnaModulePreservation"
+    "RunWgcnaModulePreservation",
+    "PrepareWgcnaHubExpression",
+    "PlotWgcnaHubExpression",
 ]
 
 

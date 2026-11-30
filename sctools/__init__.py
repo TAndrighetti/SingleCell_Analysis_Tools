@@ -115,6 +115,7 @@ from sctools.degs import (
 from sctools.functionalanalysis import (
     PrepareULMInput,
     RunULM,
+    ULMPlot,
     RunGSEAByCelltype,
     MeltActsPadjToLong,
     BuildSignificantFeatureTable,
@@ -269,6 +270,7 @@ __all__ = [
     # Functional analysis (hallmark/pathway activity, decoupler ULM)
     "PrepareULMInput",
     "RunULM",
+    "ULMPlot",
     "MeltActsPadjToLong",
     "BuildSignificantFeatureTable",
     "SummarizeFeatureCategories",
