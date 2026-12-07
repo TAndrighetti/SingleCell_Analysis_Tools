@@ -17,6 +17,12 @@ from anndata import AnnData
 
 logger = logging.getLogger(__name__)
 
+# Public API: names exported by `from sctools.integration.curation import *`
+__all__ = [
+    "UpdateCellsToRemove",
+    "RemoveClustersFromOriginal",
+]
+
 
 def UpdateCellsToRemove(
     prefix_dir: str,

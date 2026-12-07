@@ -23,6 +23,13 @@ from typing import Iterable, Literal
 import numpy as np
 import pandas as pd
 
+# Public API: names exported by `from sctools.networks import *`
+__all__ = [
+    "FilterKnowledgeNetworks",
+    "BuildCytoscapeEdges",
+    "BuildPathwaySif",
+]
+
 
 def _NormalizeNetworkColumns(df: pd.DataFrame) -> pd.DataFrame:
     """

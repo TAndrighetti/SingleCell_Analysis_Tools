@@ -215,6 +215,7 @@ def OrderMonocleCells(
     cds,
     root_groups,
     group_col="celltype",
+    use_partition=True,
     close_loop=False,
     seed=42,
     key_added=PSEUDOTIME_KEY,
@@ -226,10 +227,19 @@ def OrderMonocleCells(
     Following the Monocle tutorial, select the principal node nearest to the
     largest number of starting-group cells within each partition.
 
+    With use_partition=False, all cells are merged into partition "1" (in the
+    cds and in adata.obs) and one graph is learned over all cells. Downstream
+    functions then use partition "1". Monocle partitions are groups that are
+    not connected in the kNN graph, so the merged graph can link disconnected
+    groups: check the trajectory plot.
+
     adata : AnnData --> Same cells as cds; receives the pseudotime.
     cds : RS4 --> Clustered Monocle cell_data_set.
-    root_groups : dict --> {partition: starting group}, one entry per partition.
+    root_groups : dict | str --> use_partition=True: {partition: starting group},
+                                 one entry per partition.
+                                 use_partition=False: starting group (str).
     group_col : str --> Cell metadata column containing the groups.
+    use_partition : bool --> False learns one graph over all cells (partition "1").
     close_loop : bool --> Whether to allow loop closure during graph learning.
     seed : int --> Random seed for graph learning.
     key_added : str --> Output pseudotime column in adata.obs.
@@ -244,6 +254,26 @@ def OrderMonocleCells(
     from rpy2.robjects.conversion import localconverter
 
     ro = _Monocle()
+
+    if use_partition:
+        if not isinstance(root_groups, dict):
+            raise TypeError("With use_partition=True, root_groups must be a dict {partition: group}.")
+    else:
+        if not isinstance(root_groups, str):
+            raise TypeError("With use_partition=False, root_groups must be one group (str).")
+        root_groups = {"1": root_groups}
+
+        # One partition for all cells, so the tests and plots use partition "1".
+        cds = ro.r("""
+        function(cds) {
+            cds@clusters[["UMAP"]]$partitions <- factor(
+                setNames(rep("1", ncol(cds)), colnames(cds))
+            )
+            cds
+        }
+        """)(cds)
+        adata.obs[PARTITION_KEY] = pd.Categorical(["1"] * adata.n_obs)
+
     root_groups = {str(part): str(group) for part, group in root_groups.items()}
     r_control = (
         ro.NULL
@@ -253,16 +283,16 @@ def OrderMonocleCells(
 
     # Learn the graph before selecting roots.
     cds = ro.r("""
-    function(cds, close_loop, seed, control) {
+    function(cds, use_partition, close_loop, seed, control) {
         set.seed(seed)
         monocle3::learn_graph(
             cds,
-            use_partition = TRUE,
+            use_partition = use_partition,
             close_loop = close_loop,
             learn_graph_control = control
         )
     }
-    """)(cds, bool(close_loop), int(seed), r_control)
+    """)(cds, bool(use_partition), bool(close_loop), int(seed), r_control)
 
     # Align partitions, groups and nearest-node indices by cell barcode.
     graph_info = ro.r("""

@@ -58,6 +58,18 @@ BIO_METRICS = (
     "ASW_label", "isolated_label_F1", "isolated_label_silhouette", "cLISI",
 )
 
+# Public API: names exported by `from sctools.integration.benchmarking import *`
+__all__ = [
+    "TAB_SCIB_SUBDIR",
+    "BATCH_METRICS",
+    "BIO_METRICS",
+    "BuildBenchmarkGrid",
+    "RunScibMetricsLabelFree",
+    "RunScibMetricsWithLabel",
+    "RunIntegrationBenchmark",
+    "SummarizeScibBenchmarkResults",
+]
+
 
 def _Prefixed(name: str, out_prefix: str | None) -> str:
     """Build a filename, adding "{out_prefix}." only if out_prefix is given."""

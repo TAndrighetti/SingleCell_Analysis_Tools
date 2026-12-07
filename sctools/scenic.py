@@ -1536,6 +1536,7 @@ def PlotScenicRSSHeatmap(
     *,
     celltype_key="celltype",
     top_n=5,
+    marker="*",
     cmap="viridis",
     figsize=(6, 8),
     title=None,
@@ -1558,11 +1559,12 @@ def PlotScenicRSSHeatmap(
     celltype_key : name for the celltype axis, used only if `rss.index`
         doesn't already have one (`CalculateScenicRSS` sets it).
     top_n : regulons kept per celltype, deduplicated across celltypes.
+    marker : text written in the top-N cells (default "*", e.g. "TOP").
     cmap, figsize : passed to `PlotSignificanceHeatmap`. `center` is
         fixed at `None` (RSS isn't diverging like log2FC, so the
         default `center=0` diverging behavior doesn't apply here).
-    title : defaults to "Regulon Specificity Score (* = top {top_n} in
-        that celltype)".
+    title : defaults to "Regulon Specificity Score ({marker} = top {top_n}
+        in that celltype)".
 
     Returns
     -------
@@ -1599,7 +1601,7 @@ def PlotScenicRSSHeatmap(
     )
 
     if title is None:
-        title = f"Regulon Specificity Score (* = top {top_n} in that celltype)"
+        title = f"Regulon Specificity Score ({marker} = top {top_n} in that celltype)"
 
     value_table, flag_table, annot_table = PlotSignificanceHeatmap(
         rss_long,
@@ -1608,6 +1610,7 @@ def PlotScenicRSSHeatmap(
         value_col="RSS",
         pvalue_col="is_top_flag",
         padj_threshold=0.5,
+        marker=marker,
         cmap=cmap,
         center=None,
         cbar_label="RSS",

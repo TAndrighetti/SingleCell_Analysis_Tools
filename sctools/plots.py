@@ -16,6 +16,8 @@ PlotMetricPairs         – paired boxplot comparing two AnnData sets (before/af
 PlotCovariates          – 4-panel covariate overview (violin × 3 + scatter)
 PlotDoubletUmap         – UMAP colored by Scrublet doublet score and prediction
 PlotSampleComposition   – stacked bars with the fraction of each cell type per sample
+PlotGeneExprBoxPlot     – boxplot of one gene per group (sample means), with
+                          paired Wilcoxon tests between groups
 """
 
 from __future__ import annotations
@@ -28,6 +30,19 @@ import numpy as np
 import pandas as pd
 import scanpy as sc
 from anndata import AnnData
+
+# Public API: names exported by `from sctools.plots import *`
+__all__ = [
+    "PlotHeatmap",
+    "PlotSignificanceHeatmap",
+    "PlotSignificantHeatmap",
+    "PlotQcViolins",
+    "PlotMetricPairs",
+    "PlotCovariates",
+    "PlotDoubletUmap",
+    "PlotSampleComposition",
+    "PlotGeneExprBoxPlot",
+]
 
 
 # ── Generic heatmap ───────────────────────────────────────────────────────────
@@ -140,6 +155,7 @@ def PlotSignificanceHeatmap(
     value_col: str,
     pvalue_col: str,
     padj_threshold: float = 0.05,
+    marker: str = "*",
     restrict_to_significant: bool = False,
     order_x: list | None = None,
     order_y: list | None = None,
@@ -179,7 +195,8 @@ def PlotSignificanceHeatmap(
     df : long-format DataFrame -- one row per (x, y) combination.
     x, y : columns used as the heatmap's column/row axes.
     value_col : column mapped to cell color.
-    pvalue_col : column thresholded against `padj_threshold` for the "*" annotation.
+    pvalue_col : column thresholded against `padj_threshold` for the `marker` annotation.
+    marker : text written in cells below `padj_threshold` (default "*").
     restrict_to_significant : drop `y` values that aren't below
         `padj_threshold` for at least one `x` -- e.g. only show
         hallmarks/pathways/TFs significant in at least one celltype.
@@ -202,7 +219,7 @@ def PlotSignificanceHeatmap(
     Returns
     -------
     value_table, padj_table, annot_table : the pivoted, ordered (y-by-x)
-        DataFrames -- `annot_table` is "*"/"" by `padj_threshold`. Empty
+        DataFrames -- `annot_table` is `marker`/"" by `padj_threshold`. Empty
         DataFrames if nothing is left to plot (e.g. `restrict_to_significant`
         dropped everything).
     """
@@ -255,7 +272,7 @@ def PlotSignificanceHeatmap(
 
     value_table = value_table.loc[rows]
     padj_table = padj_table.loc[rows]
-    annot_table = (padj_table < padj_threshold).replace({True: "*", False: ""})
+    annot_table = (padj_table < padj_threshold).replace({True: marker, False: ""})
 
     if plot:
         import seaborn as sns
@@ -1000,3 +1017,273 @@ def PlotSampleComposition(
     plt.close(fig)
 
     return fig, ax
+
+
+# ── Gene expression boxplot per group (sample means + paired tests) ─────────
+
+def PlotGeneExprBoxPlot(
+    adata: AnnData,
+    gene: str,
+    groupby: str,
+    sample_col: str = "sample",
+    layer: str | None = None,
+    group_order: list[str] | None = None,
+    pairs: list[tuple[str, str]] | None = None,
+    min_cells: int = 1,
+    plot_cells: bool = False,
+    show_ns: bool = False,
+    palette: dict | list | None = None,
+    figsize: tuple[float, float] = (8, 5),
+    x_rotation: float = 45,
+):
+    """
+    Plot gene expression across groups with statistical annotations.
+
+    The expression is averaged per sample and group. Each sample is one
+    biological replicate. Groups are compared in pairs with a paired
+    Wilcoxon signed-rank test on the sample means, and p-values are adjusted
+    with Benjamini-Hochberg.
+
+    Parameters
+    ----------
+    adata : single-cell expression data.
+    gene : gene name.
+    groupby : column in `adata.obs` with the groups on the x axis
+        (e.g. cell type or cluster).
+    sample_col : biological replicate column in `adata.obs`.
+    layer : normalized expression layer. None uses `adata.X`.
+    group_order : selected groups and plotting order. None uses the
+        category order of `groupby` (or the order found in the data).
+    pairs : comparisons as (group1, group2). None tests all pairs.
+    min_cells : minimum cells per sample and group.
+    plot_cells : plot the boxes from single cells (the test still uses
+        sample means).
+    show_ns : also draw the non-significant comparisons.
+    palette : group colors, as {group: color} or a list.
+    figsize : figure size.
+    x_rotation : angle of the x tick labels (group names).
+
+    Returns
+    -------
+    ax : matplotlib Axes.
+    results : DataFrame with one row per pair: group1, group2, n_pairs,
+        mean_diff (group1 - group2), pvalue,
+        padj and significance stars.
+
+    Notes
+    -----
+    The test is paired by sample, so `groupby` must split cells inside each
+    sample (cell type, cluster). A column where each sample has only one
+    value (e.g. condition) gives no pairs, and every p-value is NaN.
+
+    A pair needs at least 3 samples with both groups, or its p-value is
+    NaN. The exact two-sided Wilcoxon test cannot give p < 0.05 with fewer
+    than 6 pairs (smallest p with n = 4 is 0.125), so with few samples no
+    stars are drawn.
+    """
+    import seaborn as sns
+    from itertools import combinations
+    from scipy.sparse import issparse
+    from scipy.stats import false_discovery_control, wilcoxon
+
+    # Extract gene expression
+    x = adata[:, gene]
+
+    expr = x.X if layer is None else x.layers[layer]
+    expr = expr.toarray() if issparse(expr) else np.asarray(expr)
+
+    df = adata.obs[[groupby, sample_col]].copy()
+    df["expression"] = expr.ravel()
+    df = df.dropna()
+
+    # Aggregate expression by biological replicate
+    sample_df = (
+        df.groupby([groupby, sample_col], observed=True)
+        .agg(
+            expression=("expression", "mean"),
+            n_cells=("expression", "size"),
+        )
+        .reset_index()
+    )
+
+    sample_df = sample_df[
+        sample_df["n_cells"] >= min_cells
+    ].copy()
+
+    # Define group order
+    available = sample_df[groupby].unique()
+
+    if group_order is None:
+        if isinstance(df[groupby].dtype, pd.CategoricalDtype):
+            group_order = [
+                g for g in df[groupby].cat.categories
+                if g in available
+            ]
+        else:
+            group_order = list(available)
+
+    group_order = [
+        g for g in group_order if g in available
+    ]
+
+    if len(group_order) < 2:
+        raise ValueError("At least two groups are required.")
+
+    sample_df = sample_df[
+        sample_df[groupby].isin(group_order)
+    ]
+
+    # Match biological replicates
+    wide = sample_df.pivot(
+        index=sample_col,
+        columns=groupby,
+        values="expression",
+    )
+
+    if pairs is None:
+        pairs = list(combinations(group_order, 2))
+
+    # Pairwise Wilcoxon signed-rank tests
+    results = []
+
+    for g1, g2 in pairs:
+
+        paired = wide[[g1, g2]].dropna()
+        diff = paired[g1] - paired[g2]
+
+        if len(paired) < 3:
+            pvalue = np.nan
+        elif np.all(diff == 0):
+            pvalue = 1.0
+        else:
+            pvalue = wilcoxon(diff).pvalue
+
+        results.append({
+            "group1": g1,
+            "group2": g2,
+            "n_pairs": len(paired),
+            "mean_diff": diff.mean(),
+            "pvalue": pvalue,
+        })
+
+    results = pd.DataFrame(results)
+
+    # Multiple testing correction (Benjamini-Hochberg, same as statsmodels fdr_bh)
+    valid = results["pvalue"].notna()
+    results["padj"] = np.nan
+
+    if valid.any():
+        results.loc[valid, "padj"] = false_discovery_control(
+            results.loc[valid, "pvalue"],
+            method="bh",
+        )
+
+    def GetStars(p):
+        if pd.isna(p):
+            return "NA"
+        if p < 0.0001:
+            return "****"
+        if p < 0.001:
+            return "***"
+        if p < 0.01:
+            return "**"
+        if p < 0.05:
+            return "*"
+        return "ns"
+
+    results["significance"] = results["padj"].apply(GetStars)
+
+    # Select plotting data
+    if plot_cells:
+        plot_df = df.merge(
+            sample_df[[groupby, sample_col]],
+            on=[groupby, sample_col],
+            how="inner",
+        )
+    else:
+        plot_df = sample_df
+
+    fig, ax = plt.subplots(figsize=figsize)
+
+    sns.boxplot(
+        data=plot_df,
+        x=groupby,
+        y="expression",
+        hue=groupby,
+        order=group_order,
+        palette=palette,
+        legend=False,
+        dodge=False,
+        showfliers=False,
+        width=0.6,
+        ax=ax,
+    )
+
+    # Overlay biological replicate means
+    sns.stripplot(
+        data=sample_df,
+        x=groupby,
+        y="expression",
+        order=group_order,
+        color="black",
+        size=5,
+        jitter=0.12,
+        alpha=0.8,
+        ax=ax,
+    )
+
+    # Statistical annotations
+    ymin, ymax = ax.get_ylim()
+    step = max(ymax - ymin, 1e-6) * 0.10
+    height = step * 0.20
+    y = ymax
+
+    positions = {
+        g: i for i, g in enumerate(group_order)
+    }
+
+    for row in results.itertuples():
+
+        if pd.isna(row.padj):
+            continue
+
+        if row.significance == "ns" and not show_ns:
+            continue
+
+        x1 = positions[row.group1]
+        x2 = positions[row.group2]
+
+        ax.plot(
+            [x1, x1, x2, x2],
+            [y, y + height, y + height, y],
+            color="black",
+            linewidth=1,
+        )
+
+        ax.text(
+            (x1 + x2) / 2,
+            y + height,
+            row.significance,
+            ha="center",
+            va="bottom",
+            fontsize=11,
+        )
+
+        y += step
+
+    ax.set_ylim(ymin, y + step * 0.5)
+    ax.set_title(gene, fontstyle="italic", fontweight="bold")
+    ax.set_xlabel("")
+    ax.set_ylabel(
+        "Normalized expression" if plot_cells
+        else "Mean normalized expression per sample"
+    )
+
+    # Angled x labels so long group names do not overlap
+    plt.setp(ax.get_xticklabels(), rotation=x_rotation, ha="right", rotation_mode="anchor")
+
+    sns.despine(ax=ax)
+    plt.tight_layout()
+    plt.show()
+
+    return ax, results

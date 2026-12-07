@@ -46,6 +46,11 @@ from sctools.preprocessing import CheckNormalizedLayer
 
 logger = logging.getLogger(__name__)
 
+# Public API: names exported by `from sctools.alra import *`
+__all__ = [
+    "RunAlraOnAnnData",
+]
+
 
 def _RunAlra(data, genes, cells, rank: Optional[int] = None, use_mkl: bool = False, random_state: int = 42):
     """

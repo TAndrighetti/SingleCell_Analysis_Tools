@@ -44,6 +44,25 @@ _MT_PATTERN   = r"(?i)^mt-"
 _RIBO_PATTERN = r"(?i)^rp[sl](?!6k)"
 _HB_PATTERN   = r"(?i)^hb(?!egf)(?:a|b|d|e|g|m|q|z)"
 
+# Public API: names exported by `from sctools.qc import *`
+__all__ = [
+    "AmbientRNA",
+    "ScoreDoublets",
+    "PlotScrubletScores",
+    "CallDoublets",
+    "FilterDoublets",
+    "CalculateQcMetrics",
+    "QCmetric",
+    "EvaluateQcThresholds",
+    "FilterQcCells",
+    "PlotQCViolinsGrid",
+    "PlotQcHeatmap",
+    "PlotQcThresholdsGrid",
+    "PlotQCScatterFullZoom",
+    "QcSummaryTable",
+    "PlotQcBoxplots",
+]
+
 ########################################################################################
 # ── 1. AMBIENT RNA CORRECTION ─────────────────────────────────────────────────────────
 

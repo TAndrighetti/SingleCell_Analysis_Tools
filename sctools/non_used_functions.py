@@ -1,3 +1,12 @@
+# Public API: names exported by `from sctools.non_used_functions import *`
+__all__ = [
+    "ResolveNPcs",
+    "RunIntegrationMethods",
+    "RunBbknnIntegration",
+    "RunPrerankByCelltype",
+]
+
+
 def ResolveNPcs(
     adata: AnnData,
     *,

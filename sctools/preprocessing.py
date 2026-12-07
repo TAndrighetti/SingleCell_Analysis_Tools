@@ -32,6 +32,16 @@ from typing import Literal
 
 logger = logging.getLogger(__name__)
 
+# Public API: names exported by `from sctools.preprocessing import *`
+__all__ = [
+    "CheckNormalizedLayer",
+    "NormalizeLog1pFromLayer",
+    "RunHighlyVariableGenes",
+    "RunPcaOnHvgs",
+    "RunNeighborsAndUmap",
+    "NormalizeHvgPcaKnn",
+]
+
 
 def CheckNormalizedLayer(X) -> None:
     """

@@ -25,6 +25,14 @@ from .methods import SCIB_EMBED_BY_METHOD, SUPPORTED_METHODS, _METHOD_FUNCS, Fil
 
 logger = logging.getLogger(__name__)
 
+# Public API: names exported by `from sctools.integration.workflow import *`
+__all__ = [
+    "PlotUmap",
+    "RunLeidenClustering",
+    "RunIntegration",
+    "AttachHvgResultsToFullAdata",
+]
+
 
 def PlotUmap(
     adata: AnnData,

@@ -20,6 +20,21 @@ pip install -e .
 | `LoadSamples` | Load multiple samples and concatenate |
 | `CatAdata` | Concatenate a dict or list of AnnData objects |
 
+### `sctools.provenance`: Which sctools code produced each step
+
+| Function | Description |
+|---|---|
+| `GetSctoolsProvenance` | Dict with sctools version, git commit, `dirty` flag (uncommitted changes in the `sctools/` package folder), UTC time, Python version, environment (conda / virtualenv) and Python executable |
+| `SetCurrentProvenance` | Store only the current dict in `adata.uns["sctools_provenance"]`, replacing any older one. Warns on uncommitted changes. Use in the notebook that made `adata`, right before saving |
+| `SetProvenance` | Store that dict in `adata.uns["provenance"][step]`. Keeps other steps, warns on uncommitted changes and on overwrite. Survives `write_h5ad` |
+
+```python
+from sctools.provenance import SetCurrentProvenance
+
+SetCurrentProvenance(adata)   # right before saving
+adata.write_h5ad("05.annotated.h5ad")
+```
+
 ### `sctools.qc` — Quality control
 
 **Ambient RNA correction**

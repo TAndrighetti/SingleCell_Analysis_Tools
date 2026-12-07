@@ -22,8 +22,15 @@ if not _sctools_logger.handlers:
     _sctools_logger.addHandler(_handler)
     _sctools_logger.setLevel(logging.INFO)
 
-from sctools.plots import PlotHeatmap, PlotSignificanceHeatmap, PlotSignificantHeatmap, PlotSampleComposition
+from sctools.plots import (
+    PlotHeatmap,
+    PlotSignificanceHeatmap,
+    PlotSignificantHeatmap,
+    PlotSampleComposition,
+    PlotGeneExprBoxPlot,
+)
 from sctools.io import CatAdata
+from sctools.provenance import GetSctoolsProvenance, SetCurrentProvenance, SetProvenance
 from sctools.networks import FilterKnowledgeNetworks
 from sctools.scenic import (
     DownloadScenicResources,
@@ -182,6 +189,10 @@ from sctools.hdwgcna import (
 __all__ = [
     # I/O
     "CatAdata",
+    # Provenance
+    "GetSctoolsProvenance",
+    "SetCurrentProvenance",
+    "SetProvenance",
     # Networks
     "FilterKnowledgeNetworks",
     # SCENIC (gene regulatory networks / regulon activity)
@@ -220,6 +231,7 @@ __all__ = [
     "PlotSignificanceHeatmap",
     "PlotSignificantHeatmap",
     "PlotSampleComposition",
+    "PlotGeneExprBoxPlot",
     # Preprocessing
     "NormalizeHvgPcaKnn",
     "CheckNormalizedLayer",

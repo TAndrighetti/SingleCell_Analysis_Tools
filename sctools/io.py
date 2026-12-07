@@ -66,6 +66,14 @@ logger = logging.getLogger(__name__)
 
 FormatType = Literal["h5", "mtx"]
 
+# Public API: names exported by `from sctools.io import *`
+__all__ = [
+    "LoadSample",
+    "LoadSamples",
+    "CatAdata",
+    "ExportXlsxByColumn",
+]
+
 # ── Public API ────────────────────────────────────────────────────────────────
 
 def LoadSample(

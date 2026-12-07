@@ -1055,6 +1055,7 @@ def PlotFinalAnnotation(
     annot_col_name: str = "celltype",
     leiden_layer_prefix: str = "leiden_res",
     figsize: tuple[float, float] = (25, 10),
+    colors: dict[str, str] | None = None,
 ) -> None:
     """
     Map clusters to final labels, then plot UMAPs and a marker dotplot.
@@ -1068,7 +1069,8 @@ def PlotFinalAnnotation(
     ----------
     adata
         AnnData object. `adata.obs[annot_col_name]` is created or replaced,
-        and `adata.uns[f"{annot_col_name}_colors"]` is reset.
+        and `adata.uns[f"{annot_col_name}_colors"]` is set from `colors`
+        (or removed, if `colors` is None).
     annotation
         {cluster id: label}. Keys can be str or int. A leading number in the
         label ("1. G0") is removed, so the dict can be kept numbered.
@@ -1090,6 +1092,11 @@ def PlotFinalAnnotation(
         Prefix of the Leiden cluster columns.
     figsize
         Size of the figure with the two UMAPs.
+    colors
+        {label: color}, e.g. the palette from the project config. Every
+        label in the plot must have a color, or a KeyError lists the missing
+        ones. Labels may have a leading number, like in `annotation`. None
+        uses the Scanpy default palette.
 
     Notes
     -----
@@ -1127,8 +1134,16 @@ def PlotFinalAnnotation(
         raise ValueError("No cluster got a label from `label_order`; nothing to plot.")
     adata.obs[annot_col_name] = pd.Categorical(labels, categories=present_labels, ordered=True)
 
-    # Drop old colors so Scanpy builds a palette for the new categories
-    adata.uns.pop(f"{annot_col_name}_colors", None)
+    if colors is None:
+        # Drop old colors so Scanpy builds a palette for the new categories
+        adata.uns.pop(f"{annot_col_name}_colors", None)
+    else:
+        colors_clean = {_RemoveNumberPrefix(k): c for k, c in colors.items()}
+        missing = [ct for ct in present_labels if ct not in colors_clean]
+        if missing:
+            raise KeyError(f"Labels without a color in `colors`: {missing}.")
+        # One color per category, in category order (what Scanpy expects)
+        adata.uns[f"{annot_col_name}_colors"] = [colors_clean[ct] for ct in present_labels]
 
     # Marker groups for the top of the dotplot, in marker_order
     markers_clean = {_RemoveNumberPrefix(k): genes for k, genes in marker_genes.items()}

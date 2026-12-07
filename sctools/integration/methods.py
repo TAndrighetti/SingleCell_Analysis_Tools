@@ -56,6 +56,19 @@ SCIB_CORRECTED_LAYER_BY_METHOD = {
     "seurat": "seurat",
 }
 
+# Public API: names exported by `from sctools.integration.methods import *`
+__all__ = [
+    "SUPPORTED_METHODS",
+    "SCIB_EMBED_BY_METHOD",
+    "SCIB_CORRECTED_LAYER_BY_METHOD",
+    "FilterSupportedKwargs",
+    "RunHarmonyIntegration",
+    "RunScanoramaIntegration",
+    "RunScviIntegration",
+    "RunSeuratAnchors",
+    "RunSeuratAnchorsIntegration",
+]
+
 
 def FilterSupportedKwargs(func, kwargs: dict) -> dict:
     """
