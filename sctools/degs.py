@@ -512,7 +512,8 @@ def VolcanoGridByGroup(
     sharey: bool = False,
     save_path: str | None = None,
     dpi: int = 180,
-    return_fig: bool = False
+    return_fig: bool = False,
+    xlim: float | None = None,
 ):
     """
     Volcano plots in a grid, one panel per group (e.g. celltype).
@@ -568,6 +569,11 @@ def VolcanoGridByGroup(
     return_fig : bool -> if True, return `(fig, axes)` instead of calling
         `plt.show()`, so the caller can further customize or embed the
         figure. If False (default), shows the figure and returns None.
+    xlim : float or None -> if given, every panel's x-axis goes from
+        `-xlim` to `xlim` (log2FC is symmetric around 0). Points with
+        |log2FC| > `xlim` fall outside the panel and are not shown, but they
+        are still counted in the legend. None (default) keeps the automatic
+        limit (max |log2FC|, shared or per panel depending on `sharex`).
     """
 
     df = df.copy()
@@ -670,8 +676,10 @@ def VolcanoGridByGroup(
         else:
             y_upper = y_upper_global
 
-        # x-lim por painel (se não compartilhar x)
-        if not sharex:
+        # x-lim: fixed by the user, else per panel (if x is not shared)
+        if xlim is not None:
+            xmax = xlim
+        elif not sharex:
             xmax = float(np.nanmax(np.abs(dfg[col_fc]))) if len(dfg) else 1.0
             xmax = 1.05 * max(xmax, lfc_thr)
         else:
