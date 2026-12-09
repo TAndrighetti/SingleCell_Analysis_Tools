@@ -156,6 +156,8 @@ def PlotSignificanceHeatmap(
     pvalue_col: str,
     padj_threshold: float = 0.05,
     marker: str = "*",
+    annot_col: str | None = None,
+    annot_fmt: str = "{:.2f}",
     restrict_to_significant: bool = False,
     order_x: list | None = None,
     order_y: list | None = None,
@@ -197,6 +199,11 @@ def PlotSignificanceHeatmap(
     value_col : column mapped to cell color.
     pvalue_col : column thresholded against `padj_threshold` for the `marker` annotation.
     marker : text written in cells below `padj_threshold` (default "*").
+    annot_col : optional column of `df` written in cells below
+        `padj_threshold`, in place of `marker` (e.g. "log2FoldChange",
+        "padj", "NES"). `None` (default) writes `marker`.
+    annot_fmt : format of the `annot_col` values (default "{:.2f}"; use
+        e.g. "{:.1e}" for p-values).
     restrict_to_significant : drop `y` values that aren't below
         `padj_threshold` for at least one `x` -- e.g. only show
         hallmarks/pathways/TFs significant in at least one celltype.
@@ -219,7 +226,8 @@ def PlotSignificanceHeatmap(
     Returns
     -------
     value_table, padj_table, annot_table : the pivoted, ordered (y-by-x)
-        DataFrames -- `annot_table` is `marker`/"" by `padj_threshold`. Empty
+        DataFrames -- `annot_table` is `marker`/"" by `padj_threshold`
+        (the formatted `annot_col` value in place of `marker` if given). Empty
         DataFrames if nothing is left to plot (e.g. `restrict_to_significant`
         dropped everything).
     """
@@ -272,7 +280,13 @@ def PlotSignificanceHeatmap(
 
     value_table = value_table.loc[rows]
     padj_table = padj_table.loc[rows]
-    annot_table = (padj_table < padj_threshold).replace({True: marker, False: ""})
+    if annot_col is not None:
+        annot_values = df.pivot(index=y, columns=x, values=annot_col).loc[rows, value_table.columns]
+        annot_table = annot_values.apply(lambda col: col.map(annot_fmt.format)).where(
+            padj_table < padj_threshold, ""
+        )
+    else:
+        annot_table = (padj_table < padj_threshold).replace({True: marker, False: ""})
 
     if plot:
         import seaborn as sns

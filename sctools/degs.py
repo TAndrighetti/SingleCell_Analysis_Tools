@@ -514,6 +514,7 @@ def VolcanoGridByGroup(
     dpi: int = 180,
     return_fig: bool = False,
     xlim: float | None = None,
+    title: str | None = None,
 ):
     """
     Volcano plots in a grid, one panel per group (e.g. celltype).
@@ -574,6 +575,8 @@ def VolcanoGridByGroup(
         |log2FC| > `xlim` fall outside the panel and are not shown, but they
         are still counted in the legend. None (default) keeps the automatic
         limit (max |log2FC|, shared or per panel depending on `sharex`).
+    title : str or None -> overall figure title above all panels (e.g. the
+        cutoffs used). None (default) draws no overall title.
     """
 
     df = df.copy()
@@ -753,6 +756,8 @@ def VolcanoGridByGroup(
         axes[j].axis("off")
 
     fig.tight_layout(rect=[0, 0, 1, 0.97])
+    if title is not None:
+        fig.suptitle(title, fontsize=13, weight="bold", y=1.0)
 
     if save_path:
         Path(save_path).parent.mkdir(parents=True, exist_ok=True)
